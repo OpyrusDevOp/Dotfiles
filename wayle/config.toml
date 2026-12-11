@@ -1,0 +1,80 @@
+# Wayle configuration — replaces HyprPanel.
+# Only non-default values are set here. Full reference:
+#   wayle config default --stdout
+# Started from hypr/execs.lua with `wayle shell`.
+
+[general]
+font-sans = "JetBrainsMono Nerd Font"
+font-mono = "JetBrainsMono Nerd Font Mono"
+tearing-mode = true
+
+[bar]
+location = "top"
+layer = "overlay"
+scale = 0.8
+inset-edge = 0.5
+inset-ends = 1.0
+padding = 0.5
+bg = "bg-base"
+rounding = "lg"
+border-location = "all"
+border-width = 1
+border-color = "border-accent"
+button-variant = "block-prefix"
+button-rounding = "sm"
+button-gap = 1.15
+
+# Primary monitor (and any monitor not listed below)
+[[bar.layout]]
+monitor = "*"
+left = ["dashboard", "clock", "window-title"]
+center = ["hyprland-workspaces"]
+right = [
+    "systray",
+    "volume",
+    "bluetooth",
+    "network",
+    "battery",
+    "notifications",
+]
+
+# Secondary desktop monitor (see hypr/monitors-desktop.lua)
+[[bar.layout]]
+monitor = "HDMI-A-3"
+left = ["dashboard", "hyprland-workspaces", "window-title"]
+center = ["media"]
+right = ["volume", "clock", "notifications"]
+
+[styling]
+rounding = "sm"
+theme-provider = "wayle"
+
+# Tokyo Night, matching the old Neon Blue HyprPanel theme
+[styling.palette]
+bg = "#16161e"
+surface = "#1a1b26"
+elevated = "#272a3d"
+fg = "#c0caf5"
+fg-muted = "#a9b1d6"
+primary = "#7dcfff"
+red = "#f7768e"
+yellow = "#e0af68"
+green = "#9ece6a"
+blue = "#7aa2f7"
+
+[modules.clock]
+format = "%b %d  %I:%M%p"
+
+[modules.hyprland-workspaces]
+min-workspace-count = 5
+monitor-specific = true
+app-icons-show = true
+
+[modules.media]
+label-max-length = 45
+# Prefer Feishin (Jellyfin) over browsers when several players are open
+player-priority = ["*feishin*", "*Feishin*"]
+
+# Wallpaper is handled by awww (animated gif), so keep Wayle's engine off
+[wallpaper]
+engine-enabled = false

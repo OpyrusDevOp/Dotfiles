@@ -2,10 +2,14 @@
 
 #==============================================================================
 # Arch Linux System Setup Script
-# Description: Automated installation and configuration script
+# Description: Installs packages, syncs dotfiles to ~/.config and sets up
+#              fonts, SDDM and the default shell. Safe to re-run.
+#
+# Options (environment variables):
+#   SDDM_AUTOLOGIN=1   skip the SDDM greeter and log straight into Hyprland
 #==============================================================================
 
-set -euo pipefail # Exit on error
+set -euo pipefail
 
 #------------------------------------------------------------------------------
 # Configuration Variables
@@ -14,12 +18,51 @@ readonly DOTNET_INSTALL_URL="https://dot.net/v1/dotnet-install.sh"
 readonly BUN_INSTALL_URL="https://bun.sh/install"
 readonly NEOVIM_CONFIG_REPO="https://github.com/OpyrusDevOp/Neovim-Config.git"
 readonly YAY_REPO="https://aur.archlinux.org/yay.git"
+readonly SDDM_THEME="catppuccin-mocha"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+readonly SCRIPT_DIR
+
+# Official repository packages (pacman)
+readonly PACMAN_PACKAGES=(
+  # Core & build
+  git base-devel unzip rsync
+
+  # Hyprland desktop
+  hyprland hyprlock hyprpolkitagent xdg-desktop-portal-hyprland
+  awww      # wallpaper daemon (animated gif)
+  fuzzel    # launcher + power menu
+  hyprshot  # screenshots
+  adw-gtk-theme
+
+  # Login manager + Catppuccin theme dependencies
+  sddm qt6-svg qt6-declarative
+
+  # Terminal & shell
+  kitty fish neovim
+
+  # CLI utilities
+  fastfetch fzf fd yazi zellij keychain nvm
+
+  # Audio, media, hardware control
+  pipewire-pulse wireplumber playerctl brightnessctl bluez bluez-utils
+
+  # Applications
+  feishin   # Jellyfin music client
+  discord thunderbird obsidian libreoffice-fresh blender
+  gnome-calculator kdeconnect
+)
+
+# AUR packages (yay)
+readonly AUR_PACKAGES=(
+  wayle             # top bar, notifications, OSD (replaces HyprPanel)
+  zen-browser-bin
+  jetbrains-toolbox
+)
+
 #------------------------------------------------------------------------------
 # Utility Functions
 #------------------------------------------------------------------------------
 
-# Print colored messages
 print_header() {
   echo -e "\n\033[1;34m#### $1 ####\033[0m"
 }
@@ -32,85 +75,62 @@ print_error() {
   echo -e "\033[1;31m[ERROR]\033[0m $1" >&2
 }
 
-# Display installation message
-display_install_msg() {
-  print_info "Installing $1..."
-}
-
 #------------------------------------------------------------------------------
 # Installation Functions
 #------------------------------------------------------------------------------
 
-# Install package using pacman
-install_pacman() {
-  local description="$1"
-  local package="$2"
-
-  display_install_msg "$description"
-  sudo pacman -S --noconfirm --needed $package || {
-    print_error "Failed to install $description"
-    return 1
-  }
-}
-
-# Install package using yay (AUR helper)
-install_yay() {
-  local description="$1"
-  local package="$2"
-
-  display_install_msg "$description"
-  yay -S --noconfirm --needed $package || {
-    print_error "Failed to install $description"
-    return 1
-  }
-}
-
 # Install .NET SDK
 install_dotnet() {
-  display_install_msg "Dotnet SDK"
-
-  local install_script="dotnet-install.sh"
+  print_info "Installing .NET SDK..."
+  local install_script
+  install_script=$(mktemp)
   curl -fsSL "$DOTNET_INSTALL_URL" -o "$install_script"
-  chmod +x "$install_script"
-  ./"$install_script" --version latest
+  bash "$install_script" --version latest
   rm -f "$install_script"
 }
 
 # Install Bun runtime
 install_bun() {
-  display_install_msg "Bun Runtime"
+  if command -v bun &>/dev/null || [[ -x "$HOME/.bun/bin/bun" ]]; then
+    print_info "Bun already installed, skipping"
+    return
+  fi
+  print_info "Installing Bun runtime..."
   curl -fsSL "$BUN_INSTALL_URL" | bash
 }
 
-# Setup Neovim configuration
+# Clone the Neovim configuration (backs up any other existing config)
 setup_neovim_config() {
-  print_info "Setting up Neovim configuration..."
-
   local nvim_config_dir="$HOME/.config/nvim"
+
+  if [[ -d "$nvim_config_dir/.git" ]] &&
+    [[ "$(git -C "$nvim_config_dir" remote get-url origin 2>/dev/null)" == "$NEOVIM_CONFIG_REPO" ]]; then
+    print_info "Neovim config already present, pulling latest..."
+    git -C "$nvim_config_dir" pull --ff-only || print_error "Could not update Neovim config"
+    return
+  fi
 
   if [[ -d "$nvim_config_dir" ]]; then
     print_info "Backing up existing Neovim config..."
     mv "$nvim_config_dir" "${nvim_config_dir}.backup.$(date +%s)"
   fi
 
+  print_info "Cloning Neovim configuration..."
   git clone "$NEOVIM_CONFIG_REPO" "$nvim_config_dir"
 }
 
 # Install Yay AUR helper
 install_yay_helper() {
+  if command -v yay &>/dev/null; then
+    print_info "Yay already installed, skipping"
+    return
+  fi
+
   print_info "Installing Yay AUR helper..."
-
-  # Install dependencies
-  sudo pacman -S --noconfirm --needed git base-devel
-
-  # Clone and build yay
   local temp_dir
   temp_dir=$(mktemp -d)
-  cd "$temp_dir"
-  git clone "$YAY_REPO"
-  cd yay
-  makepkg -si --noconfirm
-  cd ~
+  git clone "$YAY_REPO" "$temp_dir/yay"
+  (cd "$temp_dir/yay" && makepkg -si --noconfirm)
   rm -rf "$temp_dir"
 }
 
@@ -118,160 +138,139 @@ install_yay_helper() {
 # Main Installation Sections
 #------------------------------------------------------------------------------
 
-# Update system
 update_system() {
   print_header "System Update"
   sudo pacman -Syu --noconfirm
 }
 
-# Install all packages
 install_packages() {
   print_header "Package Installation"
 
-  # Core tools
-  install_pacman "Git" "git"
+  print_info "Installing official packages..."
+  sudo pacman -S --noconfirm --needed "${PACMAN_PACKAGES[@]}"
 
-  # Setup Neovim early
-  setup_neovim_config
-
-  # Install AUR helper
   install_yay_helper
 
-  # Terminal & Shell
-  install_pacman "Terminal (Kitty)" "kitty"
-  install_pacman "Neovim" "neovim"
-  install_pacman "Fish Shell" "fish"
+  print_info "Installing AUR packages..."
+  yay -S --noconfirm --needed "${AUR_PACKAGES[@]}"
 
-  # Browsers & Applications
-  install_yay "Zen Browser" "zen-browser-bin"
-
-  # Hyprland ecosystem
-  install_yay "Fuzzel Launcher" "fuzzel"
-  install_yay "EWW Widget Manager" "eww"
-  install_yay "Hyprpaper" "hyprpaper"
-  install_yay "SWWW Wallpaper Daemon" "swww"
-  install_yay "Hyprshot Screenshot" "hyprshot"
-  install_yay "AGS Hyprpanel" "ags-hyprpanel-git"
-  install_yay "Hyprland Polkit Agent" "hyprpolkitagent"
-
-  # Development tools
-  install_yay "JetBrains Toolbox" "jetbrains-toolbox"
-  install_yay "NVM (Node Version Manager)" "nvm"
-
-  # Utilities
-  install_yay "Fastfetch" "fastfetch"
-  install_yay "FZF Fuzzy Finder" "fzf"
-  install_yay "FD Find Tool" "fd"
-  install_yay "Yazi File Manager" "yazi"
-  install_yay "Zellij Session Manager" "zellij"
-  install_yay "Unzip" "unzip"
-  install_yay "Keychain" "keychain"
-  install_yay "Rsync" "rsync"
-
-  # Media & Communication
-  install_yay "Jellyfin client" "supersonic-desktop-wayland"
-  install_yay "Discord" "discord"
-  install_yay "Thunderbird Mail" "thunderbird"
-
-  # Productivity
-  install_yay "Blender" "blender"
-  install_yay "Obsidian" "obsidian"
-  install_yay "LibreOffice" "libreoffice"
-
-  # System control
-  install_yay "Bluetooth (Bluez)" "bluez bluez-utils"
-  install_yay "Brightness Control" "brightnessctl"
-  install_yay "Audio (Wireplumber)" "wireplumber"
-
-  # Runtimes
+  setup_neovim_config
   install_dotnet
   install_bun
 }
 
-# Sync configuration files
+# Copy every top-level folder of this repo into ~/.config
 sync_config_files() {
-  local source_config="$SCRIPT_DIR"
+  print_header "Dotfiles"
   local dest_config="$HOME/.config"
-
-  if [[ ! -d "$source_config" ]]; then
-    print_error "Config source directory '$source_config' not found"
-    return 1
-  fi
-
-  print_info "Syncing configuration files to $dest_config..."
-
-  # Create destination if it doesn't exist
   mkdir -p "$dest_config"
 
-  # Sync each subfolder individually, excluding .git directories
-  for config_dir in "$source_config"/*/; do
-    if [[ -d "$config_dir" ]]; then
-      local dir_name
-      dir_name=$(basename "$config_dir")
+  for config_dir in "$SCRIPT_DIR"/*/; do
+    [[ -d "$config_dir" ]] || continue
+    local dir_name
+    dir_name=$(basename "$config_dir")
 
-      print_info "Syncing $dir_name..."
-      rsync -av --delete \
-        --exclude='.git' \
-        --exclude='.gitignore' \
-        --exclude='.gitmodules' \
-        "${config_dir%/}" "$dest_config/"
-    fi
+    print_info "Syncing $dir_name..."
+    # --delete keeps ~/.config/<dir> identical to the repo. Excluded files are
+    # never deleted, which protects state the apps write themselves.
+    rsync -a --delete \
+      --exclude='.git' \
+      --exclude='.gitignore' \
+      --exclude='schema.json' \
+      --exclude='tombi.toml' \
+      --exclude='runtime.toml' \
+      "${config_dir%/}" "$dest_config/"
   done
 
+  chmod +x "$dest_config"/hypr/scripts/*.sh 2>/dev/null || true
   print_info "Configuration sync completed"
 }
 
-# Setup directory structure and configurations
-setup_configuration() {
+setup_fonts() {
+  print_header "Fonts"
+  if [[ ! -e "$SCRIPT_DIR/JetBrainsMono.zip" ]]; then
+    print_error "JetBrainsMono.zip not found in $SCRIPT_DIR"
+    return
+  fi
+  print_info "Installing JetBrains Mono Nerd Font..."
+  sudo mkdir -p /usr/local/share/fonts/ttf
+  sudo unzip -oq "$SCRIPT_DIR/JetBrainsMono.zip" -d /usr/local/share/fonts/ttf/
+  fc-cache -f
+}
+
+setup_sddm() {
+  print_header "SDDM"
+  local theme_dir="/usr/share/sddm/themes"
+  local conf_dir="/etc/sddm.conf.d"
+  local conf_file="$conf_dir/10-theme.conf"
+
+  if [[ -e "$SCRIPT_DIR/$SDDM_THEME.zip" ]]; then
+    print_info "Installing Catppuccin SDDM theme..."
+    sudo mkdir -p "$theme_dir"
+    sudo rm -rf "${theme_dir:?}/$SDDM_THEME"
+    sudo unzip -oq "$SCRIPT_DIR/$SDDM_THEME.zip" -d "$theme_dir/"
+  else
+    print_error "$SDDM_THEME.zip not found in $SCRIPT_DIR"
+  fi
+
+  if [[ ! -f "$theme_dir/$SDDM_THEME/Main.qml" ]]; then
+    print_error "SDDM theme missing at $theme_dir/$SDDM_THEME, greeter will use the default theme"
+  fi
+
+  print_info "Writing $conf_file..."
+  sudo mkdir -p "$conf_dir"
+  # Older versions of this script installed the config as sddm.conf, which
+  # sorts after 10-theme.conf and would override it.
+  sudo rm -f "$conf_dir/sddm.conf"
+  sudo install -m 644 "$SCRIPT_DIR/sddm.conf" "$conf_file"
+
+  if [[ "${SDDM_AUTOLOGIN:-0}" == "1" ]]; then
+    print_info "Enabling autologin for $USER..."
+    printf '\n[Autologin]\nUser=%s\nSession=hyprland\n' "$USER" | sudo tee -a "$conf_file" >/dev/null
+  fi
+
+  local current_dm
+  current_dm=$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || true)
+  if [[ "$current_dm" != */sddm.service ]]; then
+    print_info "Setting SDDM as the display manager (was: ${current_dm:-none})..."
+    sudo systemctl enable --force sddm.service
+  fi
+}
+
+setup_system() {
   print_header "System Configuration"
 
-  # Create user directories
   print_info "Creating directory structure..."
   mkdir -p "$HOME"/{Documents,Musics,Pictures,Programs,Videos}
   mkdir -p "$HOME/Projects"/{Softwares,Games}
 
-  # Setup font directories
-  print_info "Setting up font directories..."
-  sudo mkdir -p /usr/local/share/fonts/{otf,ttf}
+  print_info "Enabling Bluetooth..."
+  sudo systemctl enable --now bluetooth.service || print_error "Could not enable bluetooth"
 
-  # Install fonts if zip files exist
-  if [[ -e "$SCRIPT_DIR/JetBrainsMono.zip" ]]; then
-    print_info "Installing JetBrains Mono fonts..."
-    sudo unzip -o "$SCRIPT_DIR/JetBrainsMono.zip" -d /usr/local/share/fonts/ttf/
-    fc-cache -f
-  else
-    print_error "JetBrainsMono.zip not found in $SCRIPT_DIR"
+  if [[ "$(getent passwd "$USER" | cut -d: -f7)" != "/usr/bin/fish" ]]; then
+    print_info "Setting fish as the default shell..."
+    chsh -s /usr/bin/fish
   fi
-
-  # Install SDDM theme if zip exists
-  if [[ -e "$SCRIPT_DIR/catppuccin-mocha.zip" ]]; then
-    print_info "Installing Catppuccin SDDM theme..."
-    sudo mkdir -p /usr/share/sddm/themes/
-    sudo unzip -o "$SCRIPT_DIR/catppuccin-mocha.zip" -d /usr/share/sddm/themes/
-  fi
-  sudo mkdir -p /etc/sddm.conf.d/
-  sudo rsync "$SCRIPT_DIR/sddm.conf" /etc/sddm.conf.d/
-  chsh -s /usr/bin/fish
 }
 
 #------------------------------------------------------------------------------
 # Main Execution
 #------------------------------------------------------------------------------
 main() {
-  echo "Starting Arch setup – you must be a normal user!"
-  print_info "Script directory: $SCRIPT_DIR"
-  [[ $EUID -eq 0 ]] && {
-    echo "Run as regular user, not root."
+  if [[ $EUID -eq 0 ]]; then
+    print_error "Run as a regular user, not root."
     exit 1
-  }
+  fi
+  print_info "Script directory: $SCRIPT_DIR"
 
   update_system
   install_packages
   sync_config_files
-  setup_configuration
+  setup_fonts
+  setup_sddm
+  setup_system
 
-  echo "All done! Reboot Now Buddy"
+  print_info "All done! Reboot now, buddy."
 }
 
-# Run main function
 main "$@"
