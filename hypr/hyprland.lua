@@ -1,6 +1,23 @@
 -- Hyprland entry point. Each module below lives next to this file.
--- Swap "monitors-desktop" for "monitors" on the laptop.
-require("monitors-desktop")
+
+-- Monitor layout depends on the machine: the laptop uses monitors.lua,
+-- every other machine (the desktop) uses monitors-desktop.lua.
+local function hostname()
+	local f = io.open("/etc/hostname", "r")
+	if not f then
+		return ""
+	end
+	local name = f:read("*l") or ""
+	f:close()
+	return name
+end
+
+if hostname() == "undead-laptop" then
+	require("monitors")
+else
+	require("monitors-desktop")
+end
+
 require("env")
 require("execs")
 require("keybinding")
@@ -104,23 +121,23 @@ hl.animation({
 hl.animation({
 	leaf = "workspaces",
 	enabled = true,
-	speed = 1.94,
-	bezier = "almostLinear",
-	style = "slidefade",
+	speed = 3,
+	bezier = "easeInOutCubic",
+	style = "slide",
 })
 hl.animation({
 	leaf = "workspacesIn",
 	enabled = true,
-	speed = 1.21,
-	bezier = "almostLinear",
-	style = "slidefade",
+	speed = 3,
+	bezier = "easeInOutCubic",
+	style = "slide",
 })
 hl.animation({
 	leaf = "workspacesOut",
 	enabled = true,
-	speed = 1.94,
-	bezier = "almostLinear",
-	style = "slidefadevert",
+	speed = 3,
+	bezier = "easeInOutCubic",
+	style = "slide",
 })
 
 hl.config({
@@ -178,6 +195,9 @@ hl.config({
 		force_default_wallpaper = 0, -- Set to 0 or 1 to disable the anime mascot wallpapers
 		disable_hyprland_logo = true, -- If true disables the random hyprland logo / anime girl background. :(
 		disable_splash_rendering = true,
+		-- Wake the screens on any input after hypridle turned them off
+		mouse_move_enables_dpms = true,
+		key_press_enables_dpms = true,
 	},
 	--############
 	--## INPUT ###

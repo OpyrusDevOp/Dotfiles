@@ -75,6 +75,10 @@ label-max-length = 45
 # Prefer Feishin (Jellyfin) over browsers when several players are open
 player-priority = ["*feishin*", "*Feishin*"]
 
-# Wallpaper is handled by awww (animated gif), so keep Wayle's engine off
+# Wayle drives awww and cycles through the hypr Wallpapers folder
 [wallpaper]
-engine-enabled = false
+engine-enabled = true
+cycling-enabled = true
+cycling-directory = "/home/opyrusdev/.config/hypr/Wallpapers"
+cycling-mode = "sequential"
+cycling-interval-mins = 15

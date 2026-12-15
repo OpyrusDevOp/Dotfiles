@@ -28,7 +28,7 @@ readonly PACMAN_PACKAGES=(
   git base-devel unzip rsync
 
   # Hyprland desktop
-  hyprland hyprlock hyprpolkitagent xdg-desktop-portal-hyprland
+  hyprland hyprlock hypridle hyprpolkitagent xdg-desktop-portal-hyprland
   awww      # wallpaper daemon (animated gif)
   fuzzel    # launcher + power menu
   hyprshot  # screenshots
@@ -49,7 +49,7 @@ readonly PACMAN_PACKAGES=(
   # Applications
   feishin   # Jellyfin music client
   discord thunderbird obsidian libreoffice-fresh blender
-  gnome-calculator kdeconnect
+  gnome-calculator kdeconnect nautilus
 )
 
 # AUR packages (yay)
