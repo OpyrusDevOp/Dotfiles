@@ -6,7 +6,7 @@ choice=$(printf '%s\n' "  Lock" "  Suspend" "  Logout" "  Reboot" "  Shutdown" |
 case "$choice" in
   *Lock) pidof hyprlock || hyprlock ;;
   *Suspend) systemctl suspend ;; # hypridle locks the screen first
-  *Logout) hyprctl dispatch 'hl.dsp.exit()' ;;
+  *Logout) uwsm stop ;; # session is managed by uwsm
   *Reboot) systemctl reboot ;;
   *Shutdown) systemctl poweroff ;;
 esac

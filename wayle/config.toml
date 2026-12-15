@@ -82,3 +82,7 @@ cycling-enabled = true
 cycling-directory = "/home/opyrusdev/.config/hypr/Wallpapers"
 cycling-mode = "sequential"
 cycling-interval-mins = 15
+
+[modules.dashboard]
+# Session is started by uwsm (SDDM: hyprland-uwsm.desktop), so let uwsm end it cleanly
+dropdown-logout-command = "uwsm stop"
